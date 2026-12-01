@@ -1,0 +1,1 @@
+ALTER TABLE `zone` ADD `frost_comp` INT(1) NOT NULL DEFAULT '0' AFTER `max_operation_time`;
