@@ -1,6 +1,6 @@
 # MaxAir - Smart Thermostat
 
-### Note: Now at Version 3.24
+### Note: Now at Version 3.25
 
 The previous version, PiHome, was centered around the creation of zones, this version is more centered around devices.
 
@@ -97,7 +97,9 @@ Additional APIs - see documentaion.
 Update – Improve database update synchronisation.
 
 Version 3.24 Bug Fix and New Features, bug fix where some on-screen butons do not function e.g. 'Cancel' button in the 'Add Sensor', 'Add Relay', 'Add MQTT dev', 'Add Zone' and 'Add Theme', also the 'Edit' button in the 'Sensor Limits' popup screen and the 'Edit', 'Add User' buttons in the 'User Accounts' popup screen.
-New Feature, 'Settings/System Configuration/Target Temp', to allow selection of the data displayed in the lower left corner of the home screen tiles, can either be the 'Target' temperature value or the 'Cut-In' – 'Cut-Out' dual temperature values. 
+New Feature, 'Settings/System Configuration/Target Temp', to allow selection of the data displayed in the lower left corner of the home screen tiles, can either be the 'Target' temperature value or the 'Cut-In' – 'Cut-Out' dual temperature values.
+
+Version 3.25 New Feature, 'Frost Target Temperature Compensation Against a Control Temperature' – Allow an increase in Zone Target Temperature under frost conditions, based on a Control Temperature (eg. The Outside temperature), increase the Zone Target Temperture by 0.5C for every 1.0C that the Control Temperature is below the Zone Sensor/s Frost Protection temerature, with a maximum limit of 14C. The feature is optional and can be configured from a new Settings/Node and Zone Configuration/Zone Frost Ctrl option.
 
 ## Setup:
 
