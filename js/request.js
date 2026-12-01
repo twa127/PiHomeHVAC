@@ -1962,3 +1962,31 @@ var idata="w=notifications&o=delete&wid="+wid;
     .always(function() {
     });
 }
+
+//Update Zone Frost Control
+function update_zone_frost_control(){
+var x = document.getElementById("zone_frost_ctrl").querySelectorAll("input");
+var i;
+var idata="w=zone_frost_control&o=update";
+    for (i = 0; i < x.length; i++) {
+        if(x[i].name == "frost_comp_enabled")
+             idata+="&"+x[i].id+"="+x[i].checked;
+        else
+             idata+="&"+x[i].id+"="+x[i].value;
+    }
+    idata+="&wid=0";
+    $.get('db.php',idata)
+    .done(function(odata){
+        if(odata.Success)
+            window.location="settings.php?s_id=5"
+        else
+            console.log(odata.Message);
+    })
+    .fail(function( jqXHR, textStatus, errorThrown ){
+        if(jqXHR==401 || jqXHR==403) return;
+        console.log("update_zone_frost_control: Error.\r\n\r\njqXHR: "+jqXHR+"\r\n\r\ntextStatus: "+textStatus+"\r\n\r\nerrorThrown:"+errorThrown);
+    })
+    .always(function() {
+    });
+}
+

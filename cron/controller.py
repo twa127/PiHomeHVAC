@@ -27,7 +27,7 @@ print("********************************************************")
 print("*              System Controller Script                *")
 print("*                                                      *")
 print("*               Build Date: 10/02/2023                 *")
-print("*       Version 0.23 - Last Modified 23/10/2026        *")
+print("*       Version 0.24 - Last Modified 01/12/2026        *")
 print("*                                 Have Fun - PiHome.eu *")
 print("********************************************************")
 print(" " + bc.ENDC)
@@ -324,11 +324,25 @@ def get_relay_schedule_status(
                         end_time = end_time + (end_offset * 60);
 
             run_time = end_time - start_time
-            cur.execute(
-                "UPDATE schedule_daily_time SET run_time = %s WHERE id = %s;",
-                (run_time, time_id),
-            )
-            con.commit()  # commit above
+            try:
+                cur.execute(
+                    "UPDATE schedule_daily_time SET run_time = %s WHERE id = %s;",
+                    (run_time, time_id),
+                )
+                con.commit()  # commit above
+            except mdb.Error as e:
+                # skip deadlock error (caused by something adding new data to the table)
+                if e.args[0] == 2014 or e.args[0] == 1020:
+                    pass
+                else:
+                    print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                    print(traceback.format_exc())
+                    logging.error(e)
+                    logging.info(traceback.format_exc())
+                    con.close()
+                    print(infomsg)
+                    sys.exit(1)
+
             if time_now > start_time and time_now < end_time and WeekDays  > 0 and time_status == 1:
                 sch_status = 1
                 break #exit the loop if an active schedule found
@@ -492,11 +506,25 @@ def get_zone_schedule_status(
                         start_time = start_time - (start_time_temp_offset * 60)
 
             run_time = end_time - start_time
-            cur.execute(
-                "UPDATE schedule_daily_time SET run_time = %s WHERE id = %s;",
-                (run_time, time_id),
-            )
-            con.commit()  # commit above
+            try:
+                cur.execute(
+                    "UPDATE schedule_daily_time SET run_time = %s WHERE id = %s;",
+                    (run_time, time_id),
+                )
+                con.commit()  # commit above
+            except mdb.Error as e:
+                # skip deadlock error (caused by something adding new data to the table)
+                if e.args[0] == 2014 or e.args[0] == 1020:
+                    pass
+                else:
+                    print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                    print(traceback.format_exc())
+                    logging.error(e)
+                    logging.info(traceback.format_exc())
+                    con.close()
+                    print(infomsg)
+                    sys.exit(1)
+
             if time_status == 1 and time_now > start_time and time_now < end_time and WeekDays  > 0:
                 if zone_disabled == 0 and (summertime == False or summer_status == 1 or zone_disable_in_summer == 0):
                     sch_status = 1
@@ -641,15 +669,16 @@ def resync_mqtt():
             process_none_zone_relays(r[relays_to_index["id"]], state, state ^ 1, "MQTT Sync")
 
 def check_frost_control (zone_id):
-    rval_dict = dict.fromkeys(["frost_temp", "frost_sensor_c", "frost_sp_deadband"], None)
+    rval_dict = dict.fromkeys(["frost_temp", "frost_sensor_c", "frost_sp_deadband", "frost_comp"], None)
     cur.execute(
-        """SELECT `s`.`id` AS `sensor_id`, `s`.`frost_temp`, MIN(`current_val_1`) AS `current_val_1`, `zs`.`sp_deadband`, `zs`.`zone_id`
+        """SELECT `s`.`id` AS `sensor_id`, `s`.`frost_temp`, MIN(`current_val_1`) AS `current_val_1`, `zs`.`sp_deadband`, `z`.`id` AS `zone_id`, `z`.`frost_comp`
            FROM `frost_sensor_relays`
            JOIN `relays` `r` ON `frost_sensor_relays`.`relay_id` = `r`.`id`
            JOIN `zone_relays` `zr` ON `r`.`id` = `zr`.`zone_relay_id`
            JOIN `sensors` `s` ON `frost_sensor_relays`.`sensor_id` = `s`.`id`
            JOIN `zone_sensors` `zs` ON `s`.`id` = `zs`.`zone_sensor_id`
-           WHERE `s`.`frost_temp` <> 0 AND ((ABS(TIME_TO_SEC(TIMEDIFF(NOW(), `s`.`last_seen`)) DIV 60) < `s`.`fail_timeout`) OR `s`.`fail_timeout` = 0) AND `zr`.`zone_id` = %s;""",
+           JOIN `zone` `z` ON `z`.`id` = `zs`.`zone_id`
+           WHERE `s`.`frost_temp` <> 0 AND ((ABS(TIME_TO_SEC(TIMEDIFF(NOW(), `s`.`last_seen`)) DIV 60) < `s`.`fail_timeout`) OR `s`.`fail_timeout` = 0) AND `z`.`id` = %s;""",
         (zone_id,),
     )
     if cur.rowcount > 0:
@@ -658,6 +687,7 @@ def check_frost_control (zone_id):
         rval_dict["frost_temp"] = ftemp[ftemp_to_index["frost_temp"]]
         rval_dict["frost_sensor_c"] = ftemp[ftemp_to_index["current_val_1"]]
         rval_dict["frost_sp_deadband"] = ftemp[ftemp_to_index["sp_deadband"]]
+        rval_dict["frost_comp"] = ftemp[ftemp_to_index["frost_comp"]]
         return rval_dict
     else:
         return rval_dict
@@ -688,7 +718,7 @@ def smart_hw():
         child_id =0
     else:
         cur.execute(
-            "SELECT nodes.node_id, sensors.sensor_child_id FROM `nodes`, `sensors` WHERE (`nodes`.`id` = `sensors`.`sensor_id`) AND `nodes`.`id` = %s;",
+            "SELECT nodes.node_id, sensors.sensor_child_id FROM `nodes`, `sensors` WHERE (`nodes`.`id` = `sensors`.`sensor_id`) AND `sensors`.`id` = %s;",
             (control_sensor_id,),
         )
         if cur.rowcount > 0:
@@ -718,6 +748,51 @@ def smart_hw():
             target_temp = 60
 
         return float(target_temp)
+    else:
+        return False
+
+def frost_compensation(frost_set):
+    # use the same sensor as used by HW compensation
+    cur.execute(
+        "SELECT `sensor_id` FROM `hw_compensation` LIMIT 1;"
+    )
+    row = cur.fetchone()
+    row_to_index = dict((d[0], i) for i, d in enumerate(cur.description))
+    control_sensor_id = row[row_to_index["sensor_id"]]
+    if control_sensor_id == 0:
+        node_id = 1
+        child_id =0
+    else:
+        cur.execute(
+            "SELECT nodes.node_id, sensors.sensor_child_id FROM `nodes`, `sensors` WHERE (`nodes`.`id` = `sensors`.`sensor_id`) AND `sensors`.`id` = %s;",
+            (control_sensor_id,),
+        )
+        if cur.rowcount > 0:
+            nodes = cur.fetchone()
+            nodes_to_index = dict((d[0], i) for i, d in enumerate(cur.description))
+            node_id = nodes[nodes_to_index["node_id"]]
+            child_id = nodes[nodes_to_index["sensor_child_id"]]
+        else:
+            node_id = 1
+            child_id =0
+
+    cur.execute(
+        "SELECT TRUNCATE(`payload`, 2) AS `control_temp` FROM `messages_in` WHERE `node_id`= %s AND `child_id`= %s ORDER BY `id` DESC LIMIT 1;",
+        (node_id, child_id),
+    )
+    if cur.rowcount > 0:
+        temp = cur.fetchone()
+        temp_to_index = dict((d[0], i) for i, d in enumerate(cur.description))
+        control_temp = temp[temp_to_index["control_temp"]]
+        if control_temp < frost_set:
+            frost_auto = float(frost_set - control_temp)
+            frost_auto = frost_auto * 0.5
+            frost_auto = frost_set + frost_auto
+            if frost_auto > 14:
+                frost_auto = 14
+            return float(frost_auto)
+        else:
+            return float(frost_set)
     else:
         return False
 
@@ -814,11 +889,25 @@ try:
                  elapse__timestamp = datetime.datetime.now().timestamp()
                  base_time = settings_dict["test_run_time"]
             datetime_str = script_run_time(elapse__timestamp, int(base_time.timestamp()))
-            cur.execute(
-                "UPDATE system SET test_run_time = %s;",
-                (datetime_str,),
-            )
-            con.commit()  # commit above
+            try:
+                cur.execute(
+                    "UPDATE system SET test_run_time = %s;",
+                    (datetime_str,),
+                )
+                con.commit()  # commit above
+            except mdb.Error as e:
+                # skip deadlock error (caused by something adding new data to the table)
+                if e.args[0] == 2014 or e.args[0] == 1020:
+                    pass
+                else:
+                    print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                    print(traceback.format_exc())
+                    logging.error(e)
+                    logging.info(traceback.format_exc())
+                    con.close()
+                    print(infomsg)
+                    sys.exit(1)
+
             time_stamp = datetime.datetime.strptime(datetime_str, '%Y-%m-%d %H:%M:%S')
         else:
             if timer_flag == 1:
@@ -845,9 +934,23 @@ try:
         start_year = summer[summer_to_index["start_date"]].year
         end_year = summer[summer_to_index["end_date"]].year
         if start_year != current_year or end_year != current_year:
-            qry_str = "UPDATE summer SET start_date = DATE_FORMAT(start_date,'" + str(current_year) + "-%m-%d'), end_date = DATE_FORMAT(end_date,'" + str(current_year) + "-%m-%d');"
-            cur.execute(qry_str)
-            con.commit()  # commit above
+            try:
+                qry_str = "UPDATE summer SET start_date = DATE_FORMAT(start_date,'" + str(current_year) + "-%m-%d'), end_date = DATE_FORMAT(end_date,'" + str(current_year) + "-%m-%d');"
+                cur.execute(qry_str)
+                con.commit()  # commit above
+            except mdb.Error as e:
+                # skip deadlock error (caused by something adding new data to the table)
+                if e.args[0] == 2014 or e.args[0] == 1020:
+                    pass
+                else:
+                    print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                    print(traceback.format_exc())
+                    logging.error(e)
+                    logging.info(traceback.format_exc())
+                    con.close()
+                    print(infomsg)
+                    sys.exit(1)
+
         if summer[summer_to_index["start_date"]] <= datetime.date.today() <= summer[summer_to_index["end_date"]]:
             summertime = True
             s_w = 0
@@ -1383,10 +1486,23 @@ try:
                                 # only add chenged values or if no update has occured 10 minutes
                                 if zone_c != payload or time_delta > 10:
                                     if sensor_update:
-                                        cur.execute(
-                                            "UPDATE `sensor_average` SET `current_val_1` = %s WHERE `sensor_id` = %s;",
-                                            (float(zone_c), node_id),
-                                        )
+                                        try:
+                                            cur.execute(
+                                                "UPDATE `sensor_average` SET `current_val_1` = %s WHERE `sensor_id` = %s;",
+                                                (float(zone_c), node_id),
+                                            )
+                                        except mdb.Error as e:
+                                            # skip deadlock error (caused by something adding new data to the table)
+                                            if e.args[0] == 2014 or e.args[0] == 1020:
+                                                pass
+                                            else:
+                                                print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                                                print(traceback.format_exc())
+                                                logging.error(e)
+                                                logging.info(traceback.format_exc())
+                                                con.close()
+                                                print(infomsg)
+                                                sys.exit(1)
                                         if msg_in == 1:
                                             cur.execute(
                                                 "INSERT INTO `messages_in`(`sync`, `purge`, `node_id`, `child_id`, `sub_type`, `payload`, `datetime`) VALUES(%s,%s,%s,%s,%s,%s,%s)",
@@ -1425,10 +1541,23 @@ try:
                                         sensor_average_in_to_index = dict((d[0], i) for i, d in enumerate(cur.description))
                                         graph_num = row[sensor_average_in_to_index["graph_num"]]
                                         msg_in = row[sensor_average_in_to_index["message_in"]]
-                                        cur.execute(
-                                            "UPDATE `sensor_average` SET `current_val_1` = %s WHERE `sensor_id` = %s;",
-                                            (float(zone_c), node_id),
-                                        )
+                                        try:
+                                            cur.execute(
+                                                "UPDATE `sensor_average` SET `current_val_1` = %s WHERE `sensor_id` = %s;",
+                                                (float(zone_c), node_id),
+                                            )
+                                        except mdb.Error as e:
+                                            # skip deadlock error (caused by something adding new data to the table)
+                                            if e.args[0] == 2014 or e.args[0] == 1020:
+                                                pass
+                                            else:
+                                                print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                                                print(traceback.format_exc())
+                                                logging.error(e)
+                                                logging.info(traceback.format_exc())
+                                                con.close()
+                                                print(infomsg)
+                                                sys.exit(1)
                                         if msg_in == 1:
                                              cur.execute(
                                                 "INSERT INTO `messages_in`(`sync`, `purge`, `node_id`, `child_id`, `sub_type`, `payload`, `datetime`) VALUES(%s,%s,%s,%s,%s,%s,%s)",
@@ -1469,6 +1598,7 @@ try:
                 if frost_temp is not None:
                     frost_sensor_c = rval['frost_sensor_c']
                     frost_sp_deadband = rval['frost_sp_deadband']
+                    frost_comp = rval['frost_comp']
                     frost_active = 0
                     frost_target_c = 99
                     if frost_sensor_c < (frost_temp - frost_sp_deadband):
@@ -1476,7 +1606,7 @@ try:
                         #use the lowest value if multiple values
                         if frost_temp < frost_target_c:
                             frost_target_c = frost_temp
-                    elif frost_sensor_c >= (frost_target_c - frost_sp_deadband) and frost_sensor_c < frost_target_c:
+                    elif frost_sensor_c >= (frost_temp - frost_sp_deadband) and frost_sensor_c < frost_temp:
                         frost_active = 2
                         #use the lowest value if multiple values
                         if frost_temp < frost_target_c:
@@ -1631,11 +1761,24 @@ try:
                         smart_off_flag = False
 
                     #update the current schedule status
-                    cur.execute(
-                        "UPDATE zone_current_state SET schedule = %s, sch_time_id = %s WHERE zone_id = %s;",
-                        [sch_status, time_id, zone_id],
-                    )
-                    con.commit()  # commit above
+                    try:
+                        cur.execute(
+                            "UPDATE zone_current_state SET schedule = %s, sch_time_id = %s WHERE zone_id = %s;",
+                            [sch_status, time_id, zone_id],
+                        )
+                        con.commit()  # commit above
+                    except mdb.Error as e:
+                        # skip deadlock error (caused by something adding new data to the table)
+                        if e.args[0] == 2014 or e.args[0] == 1020:
+                            pass
+                        else:
+                            print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                            print(traceback.format_exc())
+                            logging.error(e)
+                            logging.info(traceback.format_exc())
+                            con.close()
+                            print(infomsg)
+                            sys.exit(1)
 
                     #query to check override status and get temperature from override table
                     cur.execute(
@@ -2897,10 +3040,18 @@ try:
 
                     #Update temperature values fore zone current status table (frost protection and overtemperature)
                     if floor(zone_mode/10) == 2:
-                        target_c = frost_target_c
-                        temp_cut_out_rising = frost_target_c - zone_sp_deadband
-                        temp_cut_out_falling = frost_target_c + zone_sp_deadband
-                        temp_cut_out = frost_target_c
+                        #if frost compensation is enabled for this zone then apply
+                        if frost_comp == 1:
+                            frost_comp_target_c = frost_compensation(frost_target_c)
+                            target_c = frost_comp_target_c
+                            temp_cut_out_rising = frost_comp_target_c  - zone_sp_deadband
+                            temp_cut_out_falling = frost_comp_target_c  + zone_sp_deadband
+                            temp_cut_out = frost_comp_target_c
+                        else:
+                            target_c = frost_target_c
+                            temp_cut_out_rising = frost_target_c - zone_sp_deadband
+                            temp_cut_out_falling = frost_target_c + zone_sp_deadband
+                            temp_cut_out = frost_target_c
                         temp_cut_in = frost_target_c + zone_sp_deadband
                     if floor(zone_mode/10) == 3:
                         target_c = zone_max_c

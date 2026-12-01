@@ -1198,6 +1198,11 @@ $lang['target_type'] = "Target Type";
 $lang['target_type_text'] = "Set the Target Temperature Type, either the RAW Target Temperature OR the Cut-In/Cut-Out dual Temperatures";
 $lang['raw_target'] = "RAW Target";
 $lang['cuts_target'] = "Cut-In/Cut-Out Target";
+$lang['zone_frost_control'] = "Zone Frost Ctrl";
+$lang['zone_frost_control_text'] = "Set the 'Trigger' Temperature to activate Frost Control for Each Zone";
+$lang['affected_sensors'] = "Affected Sensors";
+$lang['frost_comp'] = "Frost Compensation";
+$lang['outside_comp'] = "Outside Temp Compensation";
 
 if (file_exists(__DIR__.'/lo.php')) { require_once(__DIR__.'/lo.php'); }
 ?>

@@ -87,7 +87,7 @@ if ($type <= 4 || $type == 38) {
 	//process  zones
 	//---------------
 	$active_schedule = 0;
-        $query = "SELECT `zone`.`id`, `zt`.`category`, `hw`.`enabled`
+        $query = "SELECT `zone`.`id`, `zone`.`frost_comp`, `zt`.`category`, `hw`.`enabled`
                 FROM `zone`
                 JOIN `zone_type` `zt` ON `zt`.`id` = `zone`.`type_id`
                 LEFT JOIN `hw_compensation` `hw` ON `hw`.`zone_id` = `zone`.`id`
@@ -96,6 +96,7 @@ if ($type <= 4 || $type == 38) {
         $row = mysqli_fetch_assoc($result);
         $zone_category=$row['category'];
         $zone_weather_comp = $row['enabled'];
+        $frost_comp = $row['frost_comp'];
 
         //query to get zone current state
         $query = "SELECT zone_current_state.*
@@ -220,15 +221,15 @@ if ($type <= 4 || $type == 38) {
         		echo '<i class="bi bi-circle-fill '.$rval['status'].'" style="font-size: 0.55rem;">';
                 	break;
 		case 3:
-			if ($sensor_type_id != 3 && $zone_category != 2 && $zone_mode/10 != 10) {
-				if ($zone_weather_comp == 0 || strlen($rval['target']) == 0) {
-					if ($target_type == 1 && $zone_mode != 0 && $zone_mode/10 != 3) {
+			if ($sensor_type_id != 3 && $zone_category != 2 && $zone_mode_main != 10) {
+				if (($frost_comp == 0 && $zone_mode_main == 20) || ($zone_weather_comp == 0 && $zone_mode_main != 20) || strlen($rval['target']) == 0) {
+					if ($target_type == 1 && $zone_mode != 0 && $zone_mode_main != 30) {
 						echo $zone_temp_cut_in."-".$zone_temp_cut_out;
 					} else {
 						echo $rval['target'];
 					}
 				} else {
-					if ($target_type == 1 && $zone_mode != 0 && $zone_mode/10 != 3) {
+					if ($target_type == 1 && $zone_mode != 0 && $zone_mode_main != 30) {
 						echo  "[".$zone_temp_cut_in."-".$zone_temp_cut_out."]";
 					} else {
 						echo  "[".$rval['target']."]";

@@ -2901,5 +2901,50 @@ if($what=="target_type"){
         	}
         }
 }
+
+//update zone frost control
+if($what=="zone_frost_control"){
+        if($opp=="update"){
+                $update_error = 0;
+                $sel_query = "SELECT `z`.`id`, GROUP_CONCAT(DISTINCT `s`.`id` SEPARATOR ',') AS `sensor_id`
+                                FROM `frost_sensor_relays` `fr`
+                                JOIN `zone_relays` `zr` ON `zr`.`zone_relay_id` = `fr`.`relay_id`
+                                JOIN `sensors` `s` ON `s`.`id` = `fr`.`sensor_id`
+                                JOIN `zone` `z` ON `z`.`id` = `zr`.`zone_id`
+                                GROUP BY `z`.`id`;";
+                $results = $conn->query($sel_query);
+                while ($row = mysqli_fetch_assoc($results)) {
+                        $str_arr = explode (",", $row['sensor_id']);
+                        $id = $row['id'];
+                        $input1 = 'frost_comp_enabled'.$id;
+                        $input2 = 'zone_frost_temp'.$id;
+                        $enabled = $_GET[$input1];
+//                        if ($enabled == 'true'){$enabled = 1;} else {$enabled = 0;}
+                        $upd_query = "UPDATE zone SET frost_comp = ".$enabled." WHERE id = ".$id." LIMIT 1;";
+                        if(!$conn->query($upd_query)){
+                                $update_error = 1;
+                                break;
+                        }
+                        if($update_error == 0){
+                                for ($x = 0; $x < count($str_arr); $x++) {
+                                        $upd_query = "UPDATE sensors SET frost_temp = ".$_GET[$input2]." WHERE id = ".$str_arr[$x]." LIMIT 1;";
+                                        if(!$conn->query($upd_query)){
+                                                $update_error = 1;
+                                                break;
+                                        }
+                                }
+                        }
+                }
+                if($update_error == 0){
+                        header('Content-type: application/json');
+                        echo json_encode(array('Success'=>'Success','Query'=>$upd_query));
+                        return;
+                } else {
+                        header('Content-type: application/json');
+                        echo json_encode(array('Message'=>'Database query failed.\r\nQuery=' . $upd_query));
+                        return;
+                }
+        }
+}
 ?>
 <?php if(isset($conn)) { $conn->close();} ?>

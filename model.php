@@ -49,10 +49,11 @@ echo '<div class="modal fade" id="show_frost" tabindex="-1" role="dialog" aria-l
             </div>
             <div class="modal-body">
                 <p class="text-muted">'.$lang['frost_ptotection_info'].'</p>';
-                $query = "SELECT `sensors`.`id`, `sensors`.`name` AS `sensor_name`, `sensors`.`frost_temp`, `sensors`.`current_val_1`, `zcs`.`mode`
+                $query = "SELECT `sensors`.`id`, `sensors`.`name` AS `sensor_name`, `sensors`.`frost_temp`, `sensors`.`current_val_1`, `zcs`.`mode`, `z`.`frost_comp`
                         FROM `sensors`
                         JOIN `zone_sensors` `zs` ON `sensors`.`id` = `zs`.`zone_sensor_id`
                         JOIN `zone_current_state` `zcs` ON `zs`.`zone_id` = `zcs`.`zone_id`
+                        JOIN `zone` `z` ON `z`.`id` = `zs`.`zone_id`
                         WHERE `frost_temp` <> 0;";
                 $results = $conn->query($query);
                 echo '<table class="table table-bordered">
@@ -60,11 +61,13 @@ echo '<div class="modal fade" id="show_frost" tabindex="-1" role="dialog" aria-l
                                 <th style="text-align:center; vertical-align:middle;" class="col-3"><small>'.$lang['temperature_sensor'].'</small></th>
                                 <th style="text-align:center; vertical-align:middle;" class="col-3"><small>'.$lang['frost_temparature'].'</small></th>
                                 <th style="text-align:center; vertical-align:middle;" class="col-3"><small>'.$lang['frost_controller'].'</small></th>
+                                <th style="text-align:center; vertical-align:middle;" class="col-1"><small>'.$lang['outside_comp'].'</small></th>
                                 <th style="text-align:center; vertical-align:middle;" class="col-1"><small>'.$lang['status'].'</small></th>
                         </tr>';
                         while ($row = mysqli_fetch_assoc($results)) {
                                 $frost_sensor_c = $row['current_val_1'];
-				if (intval($row["mode"]/10) == 2) { $scolor = "red"; } else { $scolor = "blue"; }
+				                if (intval($row["mode"]/10) == 2) { $scolor = "red"; } else { $scolor = "blue"; }
+                                if ($row["frost_comp"] == 0) { $frost_comp = "OFF"; } else { $frost_comp = "ON"; }
 				$query = "SELECT `r`.`name`, `r`.`state`
 					FROM `frost_sensor_relays`
 					JOIN `relays` `r` ON `r`.`id` = `frost_sensor_relays`.`relay_id`
@@ -85,6 +88,7 @@ echo '<div class="modal fade" id="show_frost" tabindex="-1" role="dialog" aria-l
                                         <td>'.$row["sensor_name"].'</td>
                                         <td style="text-align:center; vertical-align:middle;">'.$row["frost_temp"].'</td>
                                         <td>'.nl2br ($controller_name).'</td>
+                                        <td style="text-align:center; vertical-align:middle;">'.$frost_comp.'</td>
                                         <td style="text-align:center; vertical-align:middle;"><class="statuscircle"><i class="bi bi-circle-fill '.$scolor.'" style="font-size: 0.55rem;"></i></td>
                                 </tr>';
                         }
@@ -4465,6 +4469,63 @@ echo '<div class="modal fade" id="index_zones" tabindex="-1" role="dialog" aria-
                         <div class="modal-footer">';
 				echo '<input type="button" name="submit" value="'.$lang['update'].'" class="btn btn-bm-'.theme($conn, $theme, 'color').' login btn-sm" onclick="update_zone_index()">';
                                 echo '<button type="button" class="btn btn-primary-'.theme($conn, $theme, 'color').' btn-sm" data-bs-dismiss="modal">'.$lang['close'].'</button>
+                        </div>
+                </div>
+        </div>
+</div>';
+
+//Zone Frost Control
+echo '<div class="modal fade" id="zone_frost_ctrl" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+                <div class="modal-content">
+                        <div class="modal-header '.theme($conn, $theme, 'text_color').' bg-'.theme($conn, $theme, 'color').'">
+                                <button type="button" class="close" data-bs-dismiss="modal" aria-hidden="true">x</button>
+                                <h5 class="modal-title">'.$lang['zone_frost_control'].'</h5>
+                                <div class="dropdown float-right">
+                                        <a class="" data-bs-toggle="dropdown" href="#">
+                                                <i class="bi bi-file-earmark-pdf text-white" style="font-size: 1.2rem;"></i>
+                                        </a>
+                                        <ul class="dropdown-menu dropdown-menu-'.theme($conn, settings($conn, 'theme'), 'color').'">
+                                                <li><a class="dropdown-item" href="pdf_download.php?file=frost_protection.pdf" target="_blank"><i class="bi bi-file-earmark-pdf"></i>&nbsp'.$lang['setup_frost_protection'].'</a></li>
+                                        </ul>
+                                </div>
+                        </div>
+                        <div class="modal-body">
+                                <p class="text-muted">'.$lang['zone_frost_control_text'].'</p>
+                                <input type="hidden" id="update_z_index" name="update_z_index" value="1">
+                                <table class="table table-bordered">
+                                        <tr>
+                                                <th class="col-2" style="text-align:center; vertical-align:middle;"><small>'.$lang['zone_name'].'</small></th>
+                                                <th class="col-2" style="text-align:center; vertical-align:middle;"><small>'.$lang['affected_sensors'].'</small></th>
+                                                <th class="col-1" style="text-align:center; vertical-align:middle;"><small>'.$lang['temperature'].'</small></th>
+                                                <th class="col-1" style="text-align:center; vertical-align:middle;"><small>'.$lang['frost_comp'].'</small></th>
+                                        </tr>';
+                                        $query = "SELECT `z`.`id`, `z`.`name`,`z`.`frost_comp`, `fr`.`sensor_id`, `s`.`frost_temp`,
+                                                GROUP_CONCAT(DISTINCT `s`.`name` SEPARATOR '\r<br>') AS `sensor_names`
+                                                FROM `frost_sensor_relays` `fr`
+                                                JOIN `zone_relays` `zr` ON `zr`.`zone_relay_id` = `fr`.`relay_id`
+                                                JOIN `sensors` `s` ON `s`.`id` = `fr`.`sensor_id`
+                                                JOIN `zone` `z` ON `z`.`id` = `zr`.`zone_id`
+                                                GROUP BY `z`.`id`;";
+                                        $results = $conn->query($query);
+                                        while ($row = mysqli_fetch_assoc($results)) {
+                                                if ($row['frost_comp'] == 1) { $enabled_check = 'checked'; } else { $enabled_check = ''; }
+                                                echo '<tr>
+                                                        <td>'.$row["name"].'</td>
+                                                        <td>'.$row["sensor_names"].'</td>
+                                                        <td style="text-align:center; vertical-align:middle;">
+                                                                <input id="zone_frost_temp'.$row["id"].'" type="value" class="form-control float-right" style="border: none" name="zone_fros>
+                                                        </td>
+                                                        <td style="text-align:center; vertical-align:middle;">
+                                                                <input class="form-check-input form-check-input-'.theme($conn, settings($conn, 'theme'), 'color').'" type="checkbox" id="fro>
+                                                        </td>
+                                                </tr>';
+                                        }
+                                echo '</table>
+                        </div>
+                        <div class="modal-footer">
+                                <input type="button" name="submit" value="'.$lang['update'].'" class="btn btn-bm-'.theme($conn, $theme, 'color').' login btn-sm" onclick="update_zone_frost_control()">
+                                <button type="button" class="btn btn-primary-'.theme($conn, $theme, 'color').' btn-sm" data-bs-dismiss="modal">'.$lang['close'].'</button>
                         </div>
                 </div>
         </div>

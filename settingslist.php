@@ -505,6 +505,13 @@ if ($settings_id == 1) {
                                                  <h3 class="status"></small></h3>
                                                 </button>
 
+
+                                                <button class="btn btn-bm-<?php echo theme($conn, $theme, 'color'); ?> btn-circle <?php echo $button_style; ?> mainbtn animated fadeIn" data-bs-toggle="modal" data-bs-target="#zone_frost_ctrl">
+                                                <h3 class="buttontop"><small><?php echo $lang['zone_frost_control']; ?> </small></h3>
+                                                <h3 class="degre" ><i class="bi bi-snow blue"></i></h3>
+                                                <h3 class="status"></h3>
+                                                </button>
+
 			        		<button class="btn btn-bm-<?php echo theme($conn, $theme, 'color'); ?> btn-circle <?php echo $button_style; ?> mainbtn animated fadeIn" data-href="edit_override.php" data-bs-toggle="modal" data-bs-target="#nodes">
         	        			<h3 class="buttontop"><small><?php echo $lang['nodes']; ?></small></h3>
        				                <h3 class="degre" style="margin-top:12px;"><i class="bi bi-diagram-3-fill green" style="font-size: 2rem;"></i></h3>
