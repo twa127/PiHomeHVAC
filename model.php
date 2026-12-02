@@ -4492,7 +4492,6 @@ echo '<div class="modal fade" id="zone_frost_ctrl" tabindex="-1" role="dialog" a
                         </div>
                         <div class="modal-body">
                                 <p class="text-muted">'.$lang['zone_frost_control_text'].'</p>
-                                <input type="hidden" id="update_z_index" name="update_z_index" value="1">
                                 <table class="table table-bordered">
                                         <tr>
                                                 <th class="col-2" style="text-align:center; vertical-align:middle;"><small>'.$lang['zone_name'].'</small></th>
