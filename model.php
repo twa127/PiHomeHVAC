@@ -4513,10 +4513,10 @@ echo '<div class="modal fade" id="zone_frost_ctrl" tabindex="-1" role="dialog" a
                                                         <td>'.$row["name"].'</td>
                                                         <td>'.$row["sensor_names"].'</td>
                                                         <td style="text-align:center; vertical-align:middle;">
-                                                                <input id="zone_frost_temp'.$row["id"].'" type="value" class="form-control float-right" style="border: none" name="zone_fros>
+                                                                <input id="zone_frost_temp'.$row["id"].'" type="value" class="form-control float-right" style="border: none" name="zone_frost_temp'.$row["id"].'" value="'.$row["frost_temp"].'" placeholder="Frost Temp" required>
                                                         </td>
                                                         <td style="text-align:center; vertical-align:middle;">
-                                                                <input class="form-check-input form-check-input-'.theme($conn, settings($conn, 'theme'), 'color').'" type="checkbox" id="fro>
+                                                                <input class="form-check-input form-check-input-'.theme($conn, settings($conn, 'theme'), 'color').'" type="checkbox" id="frost_comp_enabled'.$row["id"].'" name="frost_comp_enabled" value="1" '.$enabled_check.'>
                                                         </td>
                                                 </tr>';
                                         }
