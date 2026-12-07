@@ -51,7 +51,7 @@ echo $$ > $lockfile
 
 # We can perform check if wlan interface is disconnected
 echo "Performing Network check for $wlan"
-if nmcli device | grep $wlan | awk -v N=3 '{print $N}' | grep -q 'disconnected'; then
+if nmcli device | grep $wlan | grep -v p2p | awk -v N=3 '{print $N}' | grep -q 'disconnected'; then
 # If disconnected then reconnect
   con=`nmcli con | grep wifi | awk -v N=1 '{print $N}'`
   nmcli con up $con
