@@ -25,7 +25,7 @@ print("********************************************************")
 print("*           Script Restart Controller Script           *")
 print("*            and Detect Multiple Instances.            *")
 print("*                Build Date: 12/11/2026                *")
-print("*      Version 0.05 - Last Modified 19/11/2026         *")
+print("*      Version 0.06 - Last Modified 14/12/2026         *")
 print("*                                 Have Fun - PiHome.eu *")
 print("********************************************************")
 print(" ")
@@ -57,8 +57,9 @@ logging.basicConfig( filename=logfile,
                    )
 
 # get status and pid for processes which match a given pattern
-def get_pids(args, pattern):
+def get_pids(args, pattern, timezone):
 
+    os.environ["TZ"] = timezone
     pids = [[], [], [], []]
     proc = subprocess.Popen(args, stdout=subprocess.PIPE, bufsize=1, text=True)
     for line in proc.stdout:
@@ -91,10 +92,18 @@ try:
     search_pattern = '/var/www/cron/controller.py'
     ps_cmd = ["ps", "-eo", "stat,pid,lstart,etimes,cmd","--sort=start_time"]
 
+    qry = "SELECT timezone FROM system LIMIT 1;"
+    cur.execute(qry)
+    result = cur.fetchone()
+    system_to_index = dict(
+        (d[0], i) for i, d in enumerate(cur.description)
+    )
+    timezone = result[system_to_index["timezone"]]
+
     pids = []
 
     #search for running process by name
-    pids = get_pids(ps_cmd, search_pattern)
+    pids = get_pids(ps_cmd, search_pattern, timezone)
     nopids = len(pids[0])
     if nopids == 0: #not running
             print(bc.dtm + time.ctime() + bc.ENDC + ' - Python Controller Script is ' + bc.fail + 'NOT ' + bc.ENDC + 'Running')
@@ -103,8 +112,8 @@ try:
 
             # loop waiting for process to start
             cnt = 0
-            while nopids == 0 and cnt < 10:
-                pids = get_pids(ps_cmd, search_pattern)
+            while nopids == 0 and cnt < 100:
+                pids = get_pids(ps_cmd, search_pattern, timezone)
                 nopids = len(pids[0])
                 cnt = cnt + 1
 
@@ -166,7 +175,7 @@ try:
                 if nopids - scripts_killed > 1 or nopids - scripts_killed == 0: # Proceed if none or more than one script runs
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Multiple Active Controller Scripts Are Running')
                     # loop killing each pid in turn except the oldest
-                    pids = get_pids(ps_cmd, search_pattern)
+                    pids = get_pids(ps_cmd, search_pattern, timezone)
                     scrpts_killed = 0
                     pid_num = 0
                     for pid in pids[1]:
@@ -180,7 +189,7 @@ try:
                         pid_num = pid_num + 1
                     print(bc.dtm + time.ctime() + bc.fail + ' - ' + str(scrpts_killed) + ' Scripts Killed' + bc.ENDC)
                     # verify that we still have 1 script running and if not start a new one
-                    pids = get_pids(ps_cmd, search_pattern)
+                    pids = get_pids(ps_cmd, search_pattern, timezone)
                     nopids = len(pids[0])
                     if nopids == 1: # now running
                         print(bc.dtm + time.ctime() + bc.ENDC + ' - Script Running, the PID is: ' + bc.grn + str(pids[1])[2 : -2] + bc.ENDC)
@@ -190,8 +199,8 @@ try:
                         # loop waiting for process to start
                         cnt = 0
                         nopids = 0
-                        while nopids == 0 and cnt < 10:
-                            pids = get_pids(ps_cmd, search_pattern)
+                        while nopids == 0 and cnt < 100:
+                            pids = get_pids(ps_cmd, search_pattern, timezone)
                             nopids = len(pids[0])
                             cnt = cnt + 1
                         if nopids == 1:
@@ -215,7 +224,7 @@ try:
                         else:
                             print(bc.dtm + time.ctime() + bc.fail + ' - The Script Failed to Start' + bc.ENDC)
                 else:
-                    pids = get_pids(ps_cmd, search_pattern)
+                    pids = get_pids(ps_cmd, search_pattern, timezone)
                     for pid in pids[1]:
                         print(bc.dtm + time.ctime() + bc.ENDC + ' - Script Running, the PID is: ' + bc.grn + pid + bc.ENDC)
         else:

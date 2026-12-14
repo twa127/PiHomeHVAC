@@ -25,7 +25,7 @@ print("********************************************************")
 print("*             Script Restart Gateway Script            *")
 print("*             and Detect Multiple Instances.           *")
 print("*                Build Date: 12/11/2026                *")
-print("*      Version 0.05 - Last Modified 19/11/2026         *")
+print("*      Version 0.06 - Last Modified 14/12/2026         *")
 print("*                                 Have Fun - PiHome.eu *")
 print("********************************************************")
 print(" ")
@@ -57,8 +57,9 @@ logging.basicConfig( filename=logfile,
                    )
 
 # get status and pid for processes which match a given pattern
-def get_pids(args, pattern):
+def get_pids(args, pattern, timezone):
 
+    os.environ["TZ"] = timezone
     pids = [[], [], [], []]
     proc = subprocess.Popen(args, stdout=subprocess.PIPE, bufsize=1, text=True)
     for line in proc.stdout:
@@ -91,6 +92,14 @@ try:
     search_pattern = '/var/www/cron/gateway.py'
     ps_cmd = ["ps", "-eo", "stat,pid,lstart,etimes,cmd","--sort=start_time"]
 
+    qry = "SELECT timezone FROM system LIMIT 1;"
+    cur.execute(qry)
+    result = cur.fetchone()
+    system_to_index = dict(
+        (d[0], i) for i, d in enumerate(cur.description)
+    )
+    timezone = result[system_to_index["timezone"]]
+
     qry = "SELECT * FROM gateway order by id asc LIMIT 1;"
     cur.execute(qry)
     result = cur.fetchone()
@@ -107,7 +116,7 @@ try:
 
     #if status set to 0 then check if gateway PID is running and if found then kill
     if gw_status == '0':
-        pids = get_pids(ps_cmd, search_pattern)
+        pids = get_pids(ps_cmd, search_pattern, timezone)
         nopids = len(pids[0])
         if nopids > 1:
             print(bc.dtm + time.ctime() + bc.ENDC + ' - Gateway Script Running, the PID is: ' + bc.grn + str(pids[1])[2 : -2] + bc.ENDC)
@@ -142,17 +151,17 @@ try:
         if find_gw == '1':
             if gw_type == 'wifi':
                 print(bc.dtm + time.ctime() + bc.ENDC + ' - Checking Python Script Status to Find Smart Home Gateway')
-                pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py')
+                pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py', timezone)
                 nopids = len(pids[0])
                 if nopids == 0:
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Search for Smart Home Gateway is ' + bc.fail + 'NOT ' + bc.ENDC + 'Running')
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Starting Search for Smart Home Gateway')
                     os.system('nohup python3 /var/www/cron/find_mygw/find_mygw.py >/dev/null 2>&1 &')
-                    pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py')
+                    pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py', timezone)
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Search Script Started on PID: ' + bc.grn + str(pids[1])[2 : -2] + bc.ENDC)
                 else:
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Search for Smart Home Gateway ' + bc.green + 'Running ' + bc.ENDC )
-                    pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py')
+                    pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py', timezone)
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Search Script Started on PID: ' + bc.grn + str(pids[1])[2 : -2] + bc.ENDC)
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Search Script Running Since: ' + bc.grn + str(pids[2])[2 : -2] + bc.ENDC)
 
@@ -184,7 +193,7 @@ try:
             print(bc.dtm + time.ctime() + bc.ENDC + ' - Gateway Connection Lost in Last 10 minutes: ' + bc.grn + str( gl_cnt) + bc.ENDC)
             print(bc.dtm + time.ctime() + bc.ENDC + ' - Checking Python Script Status to Find Smart Home Gateway')
             #Check if Search Script already started
-            pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py')
+            pids = get_pids(ps_cmd, '/var/www/cron/find_mygw/find_mygw.py', timezone)
             nopids = len(pids[0])
             if nopids == 0:
                 print(bc.dtm + time.ctime() + bc.ENDC + ' - Search for Smart Home Gateway is ' + bc.fail + 'NOT ' + bc.ENDC + 'Running')
@@ -209,7 +218,7 @@ try:
 
     pids = []
     #search for running process by name
-    pids = get_pids(ps_cmd, search_pattern)
+    pids = get_pids(ps_cmd, search_pattern, timezone)
     nopids = len(pids[0])
     if nopids == 1:
         elapse_time = int(str(pids[3])[2 : -2])
@@ -226,8 +235,8 @@ try:
 
             # loop waiting for process to start
             cnt = 0
-            while nopids == 0 and cnt < 10:
-                pids = get_pids(ps_cmd, search_pattern)
+            while nopids == 0 and cnt < 100:
+                pids = get_pids(ps_cmd, search_pattern, timezone)
                 nopids = len(pids[0])
                 cnt = cnt + 1
 
@@ -292,7 +301,7 @@ try:
                 if nopids - scripts_killed > 1 or nopids - scripts_killed == 0: # Proceed if none or more than one script runs
                     print(bc.dtm + time.ctime() + bc.ENDC + ' - Multiple Active Gateway Scripts Are Running')
                     # loop killing each pid in turn except the oldest
-                    pids = get_pids(ps_cmd, search_pattern)
+                    pids = get_pids(ps_cmd, search_pattern, timezone)
                     scrpts_killed = 0
                     pid_num = 0
                     for pid in pids[1]:
@@ -306,7 +315,7 @@ try:
                         pid_num = pid_num + 1
                     print(bc.dtm + time.ctime() + bc.fail + ' - ' + str(scrpts_killed) + ' Running Scripts Killed' + bc.ENDC)
                     # verify that we still have 1 script running and if not start a new one
-                    pids = get_pids(ps_cmd, search_pattern)
+                    pids = get_pids(ps_cmd, search_pattern, timezone)
                     nopids = len(pids[0])
                     if nopids == 1: # now running
                         print(bc.dtm + time.ctime() + bc.ENDC + ' - Script Running, the PID is: ' + bc.grn + str(pids[1])[2 : -2] + bc.ENDC)
@@ -315,8 +324,8 @@ try:
                         os.system('nohup python3 /var/www/cron/controller.py >/dev/null 2>&1 &')
                         # loop waiting for process to start
                         cnt = 0
-                        while len(pids[0]) == 0 and cnt < 10:
-                            pids = get_pids(ps_cmd, search_pattern)
+                        while len(pids[0]) == 0 and cnt < 100:
+                            pids = get_pids(ps_cmd, search_pattern, timezone)
                             cnt = cnt + 1
                         if nopids == 1:
                             print(bc.dtm + time.ctime() + bc.ENDC + ' - Script Started, the PID is: ' + bc.grn + str(pids[1])[2 : -2] + bc.ENDC)
@@ -339,7 +348,7 @@ try:
                         else:
                             print(bc.dtm + time.ctime() + bc.fail + ' - The Script Failed to Start' + bc.ENDC)
                 else:
-                    pids = get_pids(ps_cmd, search_pattern)
+                    pids = get_pids(ps_cmd, search_pattern, timezone)
                     for pid in pids[1]:
                         print(bc.dtm + time.ctime() + bc.ENDC + ' - Script Running, the PID is: ' + bc.grn + pid + bc.ENDC)
         else:
