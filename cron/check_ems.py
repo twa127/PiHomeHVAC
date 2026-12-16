@@ -135,8 +135,7 @@ try:
                         conn.close()
                         print(infomsg)
                         sys.exit(1)
-                qry = """INSERT INTO `bus_controller_logs`(`sync`, `purge`, `zone_id`, `start_datetime`, `start_cause`, `stop_datetime`, `stop_cause`, `expected_end_date_time`)
-                      VALUES (0,0,0,CURRENT_TIMESTAMP(),'rc10_control Script Started',NULL,'',NULL);"""
+                qry = "INSERT INTO `bus_controller_logs` (`sync`, `purge`, pid, pid_start_time, pid_datetime) VALUES (0, 0, '" + str(pids[1])[2 : -2] + "', CURRENT_TIMESTAMP(), CURRENT_TIMESTAMP());"
                 try:
                     cur.execute(qry)
                     con.commit()
