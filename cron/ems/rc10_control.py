@@ -26,7 +26,7 @@ print("********************************************************")
 print("*             EMS Set RC10 Emulator Script             *")
 print("*                                                      *")
 print("*               Build Date: 05/12/2025                 *")
-print("*       Version 0.15 - Last Modified 15/11/2026        *")
+print("*       Version 0.14 - Last Modified 13/07/2026        *")
 print("*                                 Have Fun - PiHome.eu *")
 print("********************************************************")
 print(" " + bc.ENDC)
@@ -127,7 +127,7 @@ def update_maxair_sensor_state (conn, node_id, sensor_id, val_2) :
             cnx.execute(query)
             conn.commit()
         except mdb.Error as e:
-            if e.args[0] == 1020:
+            if e.args[0] == 1020 or  e.args[0] == 1213:
                 pass
             else:
                 print("DB Error %d: %s" % (e.args[0], e.args[1]))
@@ -173,7 +173,7 @@ def update_maxair_sensors (conn, node_id, sensor_id, val_1, val_2, msg_in, msg_i
             cnx.execute(query)
             conn.commit()
         except mdb.Error as e:
-            if e.args[0] == 1020:
+            if e.args[0] == 1020 or  e.args[0] == 1213:
                 pass
             else:
                 print("DB Error %d: %s" % (e.args[0], e.args[1]))
@@ -189,13 +189,16 @@ def update_maxair_sensors (conn, node_id, sensor_id, val_1, val_2, msg_in, msg_i
             cnx.execute(query)
             conn.commit()
         except mdb.Error as e:
-            print("DB Error %d: %s" % (e.args[0], e.args[1]))
-            print(traceback.format_exc())
-            logging.error(e)
-            logging.info(traceback.format_exc())
-            conn.close()
-            print(infomsg)
-            sys.exit(1)
+            if e.args[0] == 1020 or  e.args[0] == 1213:
+                pass
+            else:
+                print("DB Error %d: %s" % (e.args[0], e.args[1]))
+                print(traceback.format_exc())
+                logging.error(e)
+                logging.info(traceback.format_exc())
+                conn.close()
+                print(infomsg)
+                sys.exit(1)
     # check if the sensor is generating graph data
     if graph_num > 0 :
         tdelta = 0
@@ -217,7 +220,7 @@ def update_maxair_sensors (conn, node_id, sensor_id, val_1, val_2, msg_in, msg_i
                 conn.commit()
             except mdb.Error as e:
                 # skip deadlock error (caused by something adding new data to the table)
-                if e.args[0] == 1020:
+                if e.args[0] == 1020 or  e.args[0] == 1213:
                     pass
                 else:
                     print("DB Error %d: %s" % (e.args[0], e.args[1]))
@@ -233,7 +236,7 @@ def update_maxair_sensors (conn, node_id, sensor_id, val_1, val_2, msg_in, msg_i
             conn.commit()
         except mdb.Error as e:
             # skip deadlock error (caused by something adding new data to the table)
-            if e.args[0] == 1020:
+            if e.args[0] == 1020 or  e.args[0] == 1213:
                 pass
             else:
                 print("DB Error %d: %s" % (e.args[0], e.args[1]))
@@ -339,6 +342,13 @@ def ems_write(command, param):
         last_ems_write_error = command + ' w ' + param
         if write_error_count == 100:
             write_error_count = 0
+        return False
+
+def is_float_try_except(value):
+    try:
+        float(value)
+        return True
+    except ValueError:
         return False
 
 # Find the node and child ids for the dummy sensors used to pass data back to the MaxAir database
@@ -951,18 +961,18 @@ while 1:
         if boiler_target_sensor :
             if not water_zone_override:
                 response = ems_read('flowtempdesired')
-                if "Error" not in response:
+                if "Error" not in response  and is_float_try_except(response):
                     flowtempdesired = float(response.rstrip())
+                    # use val_2 as a flag to suppress display if Auto Reg is OFF
+                    if auto_reg == 1:
+                        val_2 = 0
+                    else:
+                        val_2 = 1001
+                    update_maxair_sensors(con, boiler_target_node_id, boiler_target_id, flowtempdesired, val_2, boiler_target_msg_in, flowtempdesired)
+                    print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Flow Target Temp         - " + str(flowtempdesired))
                     flowtempdesired_error = False
                 else :
                     flowtempdesired_error = True
-            # use val_2 as a flag to suppress display if Auto Reg is OFF
-            if auto_reg == 1:
-                val_2 = 0
-            else:
-                val_2 = 1001
-            update_maxair_sensors(con, boiler_target_node_id, boiler_target_id, flowtempdesired, val_2, boiler_target_msg_in, flowtempdesired)
-            print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Flow Target Temp         - " + str(flowtempdesired))
             if flowtempdesired_error :
                 log_txt = log_txt  + 'BOILER TARGET TEMP 0C*\n'
             else :
@@ -971,13 +981,13 @@ while 1:
         # get the current flow temperature
         if boiler_flow_sensor :
             response = ems_read('flowtemp')
-            if "Error" not in response:
+            if "Error" not in response and is_float_try_except(response):
                 flowtemp = float(response.rstrip())
+                update_maxair_sensors(con, boiler_flow_node_id, boiler_flow_id, flowtemp, 0, boiler_flow_msg_in, flowtemp)
+                print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Flow Temp                - " + str(flowtemp))
                 flow_temp_error = False
             else :
                 flow_temp_error = True
-            update_maxair_sensors(con, boiler_flow_node_id, boiler_flow_id, flowtemp, 0, boiler_flow_msg_in, flowtemp)
-            print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Flow Temp                - " + str(flowtemp))
             if flow_temp_error :
                 log_txt = log_txt  + 'BOILER FLOW TEMP 0C*\n'
             else :
@@ -986,13 +996,13 @@ while 1:
         # get the current WaterTempDesired
         if water_target_sensor :
             response = ems_read('watertempdesired')
-            if "Error" not in response:
+            if "Error" not in response and is_float_try_except(response):
                 watertempdesired = float(response.rstrip())
+                update_maxair_sensors(con, water_target_node_id, water_target_id, watertempdesired, 0, water_target_msg_in, watertempdesired)
+                print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Water Target Temp        - " + str(watertempdesired))
                 watertempdesired_error = False
             else :
                 watertempdesired_error = True
-            update_maxair_sensors(con, water_target_node_id, water_target_id, watertempdesired, 0, water_target_msg_in, watertempdesired)
-            print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Water Target Temp        - " + str(watertempdesired))
             if watertempdesired_error :
                 log_txt = log_txt  + 'WATER TARGET TEMP 0C*\n'
             else :
@@ -1001,13 +1011,13 @@ while 1:
         # get the current water temperature
         if water_flow_sensor :
             response = ems_read('hwtemp')
-            if "Error" not in response:
+            if "Error" not in response and is_float_try_except(response):
                 watertemp = float(response.rstrip())
+                update_maxair_sensors(con, water_flow_node_id, water_flow_id, watertemp, 0, water_flow_msg_in, watertemp)
+                print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Water Temp               - " + str(watertemp))
                 water_temp_error = False
             else :
                 water_temp_error = True
-            update_maxair_sensors(con, water_flow_node_id, water_flow_id, watertemp, 0, water_flow_msg_in, watertemp)
-            print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Water Temp               - " + str(watertemp))
             if water_temp_error :
                 log_txt = log_txt  + 'WATER FLOW TEMP 0C*\n'
             else :
@@ -1016,13 +1026,13 @@ while 1:
         # get the current burner power
         if burner_power_sensor :
             response = ems_read('burnerpower')
-            if "Error" not in response:
+            if "Error" not in response and is_float_try_except(response):
                 burnerpower = float(response.rstrip())
+                update_maxair_sensors(con, burner_power_node_id, burner_power_id, burnerpower, 0, burner_power_msg_in, burnerpower)
+                print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Burner Power             - " + str(burnerpower))
                 burner_power_error = False
             else :
                 burner_power_error = True
-            update_maxair_sensors(con, burner_power_node_id, burner_power_id, burnerpower, 0, burner_power_msg_in, burnerpower)
-            print(bc.dtm + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + bc.ENDC + " - Burner Power             - " + str(burnerpower))
             if burner_power_error :
                 log_txt = log_txt  + 'BURNER POWER 0%*\n'
             else :
