@@ -25,7 +25,7 @@ print("********************************************************")
 print("*           Script Restart rc10_control Script         *")
 print("*            and Detect Multiple Instances.            *")
 print("*                Build Date: 10/12/2026                *")
-print("*      Version 0.02 - Last Modified 14/12/2026         *")
+print("*      Version 0.03 - Last Modified 18/12/2026         *")
 print("*                                 Have Fun - PiHome.eu *")
 print("********************************************************")
 print(" ")
@@ -41,7 +41,6 @@ import MySQLdb as mdb
 import configparser
 import logging
 import traceback
-import psutil
 
 # Debug print to screen configuration
 dbgLevel = 3    # 0-off, 1-info, 2-detailed, 3-all
@@ -55,6 +54,16 @@ logging.basicConfig( filename=logfile,
                      level=logging.DEBUG,
                      format= ('\n### %(asctime)s - %(levelname)s ###')
                    )
+
+# check if PID exists
+def check_pid(pid):
+    """ Check For the existence of a unix pid. """
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    else:
+        return True
 
 # get status and pid for processes which match a given pattern
 def get_pids(args, pattern, timezone):
@@ -165,7 +174,7 @@ try:
                         scripts_killed = scripts_killed + 1
                         # wait for scripts to die
                         cnt = 0
-                        while psutil.pid_exists(int(pid)) and cnt < 100:
+                        while not check_pid(int(pid)) and cnt < 100:
                             cnt = cnt + 1
                     stat = stat + 1
 
@@ -182,7 +191,7 @@ try:
                             os.kill(int(pid), signal.SIGTERM) #or signal.SIGKILL
                             # wait for scripts to die
                             cnt = 0
-                            while psutil.pid_exists(int(pid)) and cnt < 100:
+                            while not check_pid(int(pid)) and cnt < 100:
                                 cnt = cnt + 1
                             scrpts_killed = scrpts_killed + 1
                         pid_num = pid_num + 1
