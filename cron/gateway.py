@@ -26,7 +26,7 @@ print("* MySensors Wifi/Ethernet/Serial Gateway Communication *")
 print("* Script to communicate with MySensors Nodes, for more *")
 print("* info please check MySensors API.                     *")
 print("*      Build Date: 18/09/2017                          *")
-print("*      Version 0.57 - Last Modified 24/10/2026         *")
+print("*      Version 0.58 - Last Modified 19/12/2026         *")
 print("*                                 Have Fun - PiHome.eu *")
 print("********************************************************")
 print(" " + bc.ENDC)
@@ -101,14 +101,10 @@ relay_lag_timer = dict()
 # initialise the relay_on_flag
 relay_on_flag = False
 #initialize the transaction counters
-mqtt_sent = 0
-mysensor_sent = 0
-gpio_sent = 0
-minute_timer = time.time()
-hour_timer = time.time()
+mqtt_sent_lst = []
+mysensor_sent_lst = []
+gpio_sent_lst = []
 day_timer = time.time()
-clear_minute_timer = False
-clear_hour_timer = False
 clear_day_timer = False
 mqtt_lock = True
 
@@ -204,22 +200,18 @@ def write_mqtt_log(message):
 
 #process the incoming messages from the gateway hardware
 def process_message(in_str):
-    global clear_minute_timer
-    global msgcount
+    global msgcount_lst
 
     if dbgLevel >= 2:  # Debug print to screen
-        if time.time() - minute_timer >= 60:
-            print(bc.hed + "\nMessages processed in last 60s:	", msgcount)
-            if gatewaytype == "serial":
-                try:
-                    print("Bytes in outgoing buffer:	", gw.in_waiting)
-                except Exception:
-                    pass
-            print("Date & Time:                 	", time.ctime(), bc.ENDC)
-            msgcount = 0
-            clear_minute_timer = True
-        if not sys.getsizeof(in_str) <= 22 and not clear_minute_timer:
-            msgcount += 1
+        print(bc.hed + "\nMessages processed in last 60s:	", len(msgcount_lst))
+        if gatewaytype == "serial":
+            try:
+                print("Bytes in outgoing buffer:	", gw.in_waiting)
+            except Exception:
+                pass
+        print("Date & Time:                 	", time.ctime(), bc.ENDC)
+        if not sys.getsizeof(in_str) <= 22:
+            msgcount_lst.append(time.time())
 
     if (
 #        not sys.getsizeof(in_str) <= 25 and in_str[:1] != "0"
@@ -1914,14 +1906,10 @@ def set_relays(
     out_payload,
     enable_outgoing,
 ):
-    global mqtt_sent
+    global mqtt_sent_lst
+    global mysensor_sent_lst
+    global gpio_sent_lst
     global mqtt_lock
-    global mysensor_sent
-    global gpio_sent
-    global minute_timer
-    global clear_minute_timer
-    global hour_timer
-    global clear_hour_timer
 
     if dbgLevel >= 3 and dbgMsgOut == 1:
         print("\nDate & Time:                 ", time.ctime())
@@ -1943,12 +1931,7 @@ def set_relays(
         node_type = "MySensor2"
 
     if node_type.find("MySensor") != -1 and enable_outgoing == 1:  # process normal node
-        if time.time() - minute_timer <= 60:
-            mysensor_sent += 1
-            clear_minute_timer = False
-        else:
-            mysensor_sent = 0
-            clear_minute_timer = True
+        mysensor_sent_lst.append(time.time())
 
         # send using serial or wifi
         if gatewaytype.find("serial") != -1:
@@ -1972,11 +1955,7 @@ def set_relays(
             con.commit()
 
     elif node_type.find("GPIO") != -1 and blinka:  # process GPIO mode
-        if time.time() - minute_timer <= 60 and not clear_minute_timer:
-            gpio_sent += 1
-        else:
-            gpio_sent = 0
-            clear_minute_timer = True
+        gpio_sent_lst.append(time.time())
         child_id = str(out_child_id)
         if child_id in pindict:  # check if pin exists for this board
             pin_num = pindict[child_id]  # get pin identification
@@ -2034,11 +2013,6 @@ def set_relays(
         )
         # are there any relay/controller type devices (type = 1)
         if cur.rowcount > 0:
-            if time.time() - hour_timer <= 60*60 and not clear_hour_timer:
-                mqtt_sent += 1
-            else :
-                mqtt_sent = 0
-                clear_hour_timer = True
             results_mqtt_r = cur.fetchone()
             description_to_index = dict((d[0], i) for i, d in enumerate(cur.description))
             mqtt_topic = results_mqtt_r[description_to_index["mqtt_topic"]]
@@ -2054,6 +2028,7 @@ def set_relays(
             relay_to_index = dict((d[0], i) for i, d in enumerate(cur.description))
             r_id = r_result[relay_to_index["id"]]
             if r_id not in set_relay_state_dict or set_relay_state_dict[r_id] != int(out_payload):
+                mqtt_sent_lst.append(time.time())
                 set_relay_state_dict[r_id] = int(out_payload)
                 print("\nSending the following MQTT Message:")
                 print("Topic: %s" % mqtt_topic)
@@ -2419,14 +2394,9 @@ def on_message(client, userdata, message):
         mqtt_log_txt = mqtt_log_txt + "mqtt_lock CLEAR\n"
     while Path("/tmp/sc_running").exists() or Path("/tmp/gpio_ds18b20_running").exists() or mqtt_lock:
         pass
-    global mqtt_msgcount
-    global clear_hour_timer
-    if time.time() - hour_timer <= 60*60:
-        mqtt_msgcount += 1
-        clear_hour_timer = False
-    else:
-        mqtt_msgcount = 0
-        clear_hour_timer = True
+    global mqtt_msgcount_lst
+    mqtt_msgcount_lst.append(time.time())
+
     message_str = message.payload.decode()
     print("\nMQTT message received.")
     print("Topic: %s" % message.topic)
@@ -3249,8 +3219,8 @@ try:
     else:
         print(bc.grn + "Gateway Type:  Virtual", bc.ENDC)
 
-    msgcount = 0  # Defining variable for counting messages processed
-    mqtt_msgcount = 0
+    msgcount_lst = []  # Defining variable for counting messages processed
+    mqtt_msgcount_lst = []
     mqtt_disconnect_count = 0
 
     # Get the network address for use by Tasmota devices
@@ -3893,12 +3863,7 @@ try:
 
                                 # node-id ; child-sensor-id ; command ; ack ; type ; payload \n
                                 if node_type.find("MySensor") != -1 and gatewayenableoutgoing == 1:  # process normal node
-                                    if time.time() - minute_timer <= 60:
-                                        mysensor_sent += 1
-                                        clear_minute_timer = False
-                                    else:
-                                        mysensor_sent = 0
-                                        clear_minute_timer = True
+                                    mysensor_sent_lst.append(time.time())
                                     if gatewaytype.find("serial") != -1:
                                         gw.write(
                                             msg.encode("utf-8")
@@ -3936,7 +3901,7 @@ try:
             try:
                 cur.execute(
                     "UPDATE gateway_logs SET mqtt_disconnect = %s, mqtt_sent = %s, mqtt_recv = %s, mysensors_sent = %s, mysensors_recv = %s, gpio_sent = %s, heartbeat = %s ORDER BY id DESC LIMIT 1;",
-                    (mqtt_disconnect_count, mqtt_sent, mqtt_msgcount, mysensor_sent, msgcount, gpio_sent, timestamp),
+                    (mqtt_disconnect_count, len(mqtt_sent_lst), len(mqtt_msgcount_lst), len(mysensor_sent_lst), len(msgcount_lst), len(gpio_sent_lst), timestamp),
                 )
                 con.commit()
             except mdb.Error as e:
@@ -3955,12 +3920,16 @@ try:
                     print(infomsg)
                     sys.exit(1)
 
-            if clear_minute_timer :
-                minute_timer = time.time()
-            if clear_hour_timer :
-                hour_timer = time.time()
+            #remove from  head of counter lists
+            mysensor_sent_lst = [t for t in mysensor_sent_lst if t > time.time() - 60]
+            msgcount_lst = [t for t in msgcount_lst if t > time.time() - 60]
+            mqtt_sent_lst = [t for t in mqtt_sent_lst if t > time.time() - 3600]
+            mqtt_msgcount_lst = [t for t in mqtt_msgcount_lst if t > time.time() - 3600]
+            gpio_sent_lst = [t for t in gpio_sent_lst if t > time.time() - 60]
+            #clear timer
             if clear_day_timer :
                 day_timer = time.time()
+
             mqtt_log_txt = mqtt_log_txt + "Removing mqtt_lock\n"
             if len(mqtt_log_txt) > 0 and write_mqtt_log_file:
                 write_mqtt_log(mqtt_log_txt)

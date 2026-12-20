@@ -30,7 +30,7 @@ print("***********************************************************")
 print("*   PiHome DS18B20 Temperature Sensors Data to MySQL DB   *")
 print("* Use this script if you have DS18B20 Temperature sensors *")
 print("* Connected directly on Raspberry Pi GPIO.                *")
-print("*                                  Build Date: 10/10/2026 *")
+print("*                                  Build Date: 20/12/2026 *")
 print("*                                    Have Fun - PiHome.eu *")
 print("***********************************************************")
 print(" " + bc.ENDC)
@@ -443,10 +443,16 @@ while True:
                     if lines[0].find("YES") != -1 and sum > 0:
                         pok = lines[1].find('=')
                         if not ewma_flag:
-                            temperature.append(float(lines[1][pok+1:pok+6])/1000)
+                            if "-" in lines[1][pok+1]:
+                                temperature.append(-float(lines[1][pok+2:pok+7])/1000)
+                            else:
+                                temperature.append(float(lines[1][pok+1:pok+6])/1000)
                             IDs.append(slave)
                         else:
-                            current_temperature = float(lines[1][pok+1:pok+6])/1000 #Current tempearture reading
+                            if "-" in lines[1][pok+1]:
+                                current_temperature = -float(lines[1][pok+2:pok+7])/1000 #Current tempearture reading
+                            else:
+                                current_temperature = float(lines[1][pok+1:pok+6])/1000 #Current tempearture reading
                             current_ID = slave #Current sensor ID
                             if (slave in IDs): #Check if data from this sensor had alread been received
                                 i = IDs.index(slave) #Find the index for the sensore
